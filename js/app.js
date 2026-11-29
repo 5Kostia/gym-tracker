@@ -25,10 +25,10 @@ let current = (location.hash || '').replace('#', '');
 if (!TABS.some((t) => t.id === current)) current = 'home';
 
 function goTab(id) {
-  const changed = current !== id;
+  const direction = Math.sign(TABS.findIndex(tab => tab.id === id) - TABS.findIndex(tab => tab.id === current));
   current = id;
   history.replaceState(null, '', '#' + id);
-  render(changed);
+  render(direction);
   window.scrollTo(0, 0);
 }
 
@@ -52,9 +52,10 @@ function renderTabs() {
   if (!tabBar.isConnected) tabsEl.append(tabBar);
 }
 
-function render(animate = false) {
+function render(direction = 0) {
   const y = window.scrollY;
-  const root = h('div', { class: animate ? 'view-enter' : null });
+  const root = h('div', { class: direction ? 'view-enter' : null });
+  if (direction) root.style.setProperty('--page-offset', direction > 0 ? '22px' : '-22px');
   const tab = TABS.find((t) => t.id === current);
   try {
     tab.render(root, render, goTab);
@@ -90,8 +91,15 @@ if ('serviceWorker' in navigator) {
   });
 }
 
-if (matchMedia('(pointer: coarse)').matches) {
-  document.addEventListener('gesturestart', (event) => event.preventDefault(), { passive: false });
+if (navigator.maxTouchPoints || matchMedia('(any-pointer: coarse)').matches) {
+  for (const name of ['gesturestart', 'gesturechange', 'dblclick']) {
+    document.addEventListener(name, event => event.preventDefault(), { passive: false });
+  }
+  for (const name of ['touchstart', 'touchmove']) {
+    document.addEventListener(name, event => {
+      if (event.touches.length > 1 && event.cancelable) event.preventDefault();
+    }, { passive: false });
+  }
   const viewport = window.visualViewport;
   if (viewport) {
     let previousHeight = viewport.height;

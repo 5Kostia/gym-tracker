@@ -79,7 +79,11 @@ export function choiceField(label, select, { className = '' } = {}) {
   function refresh() {
     value.textContent = select.selectedOptions[0]?.textContent || 'Выберите вариант';
     toggle.setAttribute('aria-label', label + ': ' + value.textContent);
-    buttons.forEach((button, index) => button?.setAttribute('aria-pressed', String(index === select.selectedIndex)));
+    buttons.forEach((button, index) => {
+      if (button) button.hidden = index === select.selectedIndex;
+    });
+    toggle.disabled = !buttons.some(button => button && !button.hidden);
+    if (toggle.disabled) setChoiceOpen(toggle, false);
   }
   select.addEventListener('change', refresh);
   select.addEventListener('choice-refresh', refresh);

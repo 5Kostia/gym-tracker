@@ -13,7 +13,32 @@ function monthDays(year, month) {
   return { start, offset, dates: Array.from({ length: count }, (_, i) => dateToStr(new Date(year, month, i + 1))) };
 }
 
-function calendar(today, updateSelectedDay) {
+function enableMonthSwipes(surface, shift) {
+  let start;
+  surface.addEventListener('touchstart', event => {
+    start = ui.mode === 'month' && event.touches.length === 1 ? event.touches[0] : null;
+  }, { passive: true });
+  surface.addEventListener('touchmove', event => {
+    if (!start) return;
+    const touch = event.touches[0];
+    const dx = Math.abs(touch.clientX - start.clientX);
+    const dy = Math.abs(touch.clientY - start.clientY);
+    if (event.touches.length !== 1 || (dy > 12 && dy > dx)) start = null;
+  }, { passive: true });
+  surface.addEventListener('touchcancel', () => { start = null; });
+  surface.addEventListener('touchend', event => {
+    const origin = start;
+    start = null;
+    const end = event.changedTouches[0];
+    if (!origin || end.identifier !== origin.identifier || event.touches.length) return;
+    const dx = end.clientX - origin.clientX;
+    if (Math.abs(dx) < 44 || Math.abs(dx) < 1.5 * Math.abs(end.clientY - origin.clientY)) return;
+    event.preventDefault();
+    shift(dx < 0 ? 1 : -1);
+  }, { passive: false });
+}
+
+function calendar(today, updateSelectedDay, swipeArea) {
   const activeDays = new Set(S.workouts.map(w => w.date));
   const switchMode = mode => {
     if (ui.mode === mode) return;
@@ -31,6 +56,7 @@ function calendar(today, updateSelectedDay) {
     update(n);
   };
   const label = h('b', { 'aria-live': 'polite' });
+  enableMonthSwipes(swipeArea, shift);
   const prev = h('button', { class: 'icon-btn', type: 'button', onclick: () => shift(-1) }, '‹');
   const next = h('button', { class: 'icon-btn', type: 'button', onclick: () => shift(1) }, '›');
   const header = h('div', { class: 'cal-head' }, prev, label, next);
@@ -133,7 +159,7 @@ export function renderHome(root, rerender) {
     h('div', { class: 'stat' }, h('b', null, S.workouts.length), h('span', null, 'всего тренировок'))));
 
   const selectedDay = h('div');
-  root.append(h('h2', null, 'Календарь'), calendar(today, updateSelectedDay), selectedDay);
+  root.append(h('h2', null, 'Календарь'), calendar(today, updateSelectedDay, root), selectedDay);
   updateSelectedDay();
 
   function updateSelectedDay() {

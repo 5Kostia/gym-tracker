@@ -1,5 +1,5 @@
 // Список тренировок и редактор тренировки.
-import { h, choiceField, svg, sheet, confirmDialog, toast, todayStr, fmtDay, fmtVolume, parseDate } from '../util.js';
+import { h, choiceField, svg, sheet, confirmDialog, toast, todayStr, fmtDay, fmtVolume, parseDate, setSwitchIndex } from '../util.js';
 import {
   S, FEELS, EXERCISE_CATEGORIES, newWorkout, saveWorkout, deleteWorkout, workoutVolume, countSets,
   exerciseCatalog, exerciseNameKey, recentExerciseNames, addCustomExercise, lastSetsFor,
@@ -130,7 +130,7 @@ function addExerciseFromList(rerender) {
 }
 
 function manageExercises(rerender) {
-  const manager = sheet({ title: 'Свои упражнения', onClose: () => rerender() });
+  const manager = sheet({ title: 'Мои упражнения', onClose: () => rerender() });
   function draw() {
     const exercises = [...S.customExercises].sort((a, b) => a.name.localeCompare(b.name, 'ru'));
     manager.body.replaceChildren(exercises.length ? h('div', { class: 'card' }, exercises.map(exercise =>
@@ -171,13 +171,13 @@ export function renderWorkouts(root, rerender) {
   root.append(
     h('h1', null, 'Тренировки'),
     h('p', { class: 'sub' }, 'История всех тренировок. Нажмите на карточку, чтобы изменить или удалить.'),
-    h('button', { class: 'btn primary big block', type: 'button', onclick: () => openEditor({ date: todayStr() }, rerender) }, '＋ Новая тренировка'));
+    h('button', { class: 'btn primary big block', type: 'button', onclick: () => openEditor({ date: todayStr() }, rerender) }, 'Добавить тренировку'));
   root.append(h('div', { class: 'custom-item-actions' },
-    h('button', { class: 'btn small block', type: 'button', onclick: () => addExerciseFromList(rerender) }, '＋ Своё упражнение'),
-    h('button', { class: 'btn small block', type: 'button', onclick: () => manageExercises(rerender) }, 'Свои упражнения')));
+    h('button', { class: 'btn big block', type: 'button', onclick: () => addExerciseFromList(rerender) }, 'Добавить своё упражнение'),
+    h('button', { class: 'btn small block', type: 'button', onclick: () => manageExercises(rerender) }, 'Мои упражнения')));
 
   if (!S.workouts.length) {
-    root.append(h('div', { class: 'empty' }, 'Пока нет ни одной тренировки. Нажмите «Новая тренировка», чтобы записать упражнения или кардио.'));
+    root.append(h('div', { class: 'empty' }, 'Пока нет ни одной тренировки. Нажмите «Добавить тренировку», чтобы записать упражнения или кардио.'));
     return;
   }
   let lastMonth = '';
@@ -441,10 +441,13 @@ export function openEditor(params, onDone) {
     showPicker();
   }
 
-  const feelBtns = Object.entries(FEELS).map(([k, label]) => h('button', {
-    type: 'button', class: w.feel === k ? 'on' : '',
-    onclick: () => { w.feel = w.feel === k ? '' : k; feelBtns.forEach((b, i) => b.classList.toggle('on', Object.keys(FEELS)[i] === w.feel)); schedule(); },
-  }, label));
+  const feelBar = h('div', { class: 'seg sliding-switch' }, Object.entries(FEELS).map(([key, label], index) =>
+    h('button', { type: 'button', onclick: () => {
+      w.feel = w.feel === key ? '' : key;
+      setSwitchIndex(feelBar, w.feel ? index : -1);
+      schedule();
+    } }, label)));
+  setSwitchIndex(feelBar, Object.keys(FEELS).indexOf(w.feel));
 
   const notes = h('textarea', { placeholder: 'Как прошла тренировка, самочувствие, что улучшить', 'aria-label': 'Заметки', value: w.notes,
     oninput: (e) => { w.notes = e.target.value; schedule(); } });
@@ -456,7 +459,7 @@ export function openEditor(params, onDone) {
     listEl,
     h('button', { class: 'btn primary block', type: 'button', onclick: pickExercise }, '＋ Упражнение'),
     h('h2', null, 'Оценка дня'),
-    h('div', { class: 'seg' }, feelBtns),
+    feelBar,
     h('h2', null, 'Заметки'),
     notes);
   if (existing) sh.body.append(h('div', { style: 'margin-top:20px' },

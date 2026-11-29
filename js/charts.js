@@ -2,7 +2,7 @@
 import { svg, h, fmtNum, fmtShort } from './util.js';
 
 // points: [{ x: 'YYYY-MM-DD', y: число }] по возрастанию даты
-export function lineChart(points, { unit = '', height = 190, monthly = false } = {}) {
+export function lineChart(points, { unit = '', height = 190, monthly = false, inspectLabel = '' } = {}) {
   if (!points.length) return h('div', { class: 'empty small' }, 'Пока нет данных для графика');
   const W = 340, H = height, L = 38, R = 12, T = 14, B = 26;
   const ys = points.map((p) => p.y);
@@ -36,10 +36,62 @@ export function lineChart(points, { unit = '', height = 190, monthly = false } =
     el.append(svg('path', { d: area, class: 'area' }));
     el.append(svg('path', { d, class: 'line' }));
   }
+  const pointLabel = i => `${dateLabel(points[i].x)} · ${fmtNum(points[i].y)} ${unit}`.trim();
   points.forEach((p, i) => {
     el.append(svg('circle', { cx: px(i).toFixed(1), cy: py(p.y).toFixed(1), r: i === points.length - 1 ? 4.5 : 3, class: i === points.length - 1 ? 'dot last' : 'dot' },
-      svg('title', null, `${dateLabel(p.x)}: ${fmtNum(p.y)} ${unit}`.trim())));
+      svg('title', null, pointLabel(i))));
   });
-  return el;
+  if (!inspectLabel) return el;
+
+  el.setAttribute('tabindex', '0');
+  el.setAttribute('role', 'group');
+  el.setAttribute('aria-label', inspectLabel + '. Выберите точку касанием или стрелками.');
+  const announcement = h('span', { class: 'chart-status', role: 'status' });
+  const overlay = svg('g', { class: 'chart-selection', 'aria-hidden': 'true' });
+  el.append(overlay);
+  let selected = -1;
+
+  function select(index) {
+    selected = index;
+    overlay.replaceChildren();
+    announcement.textContent = index < 0 ? '' : pointLabel(index);
+    if (index < 0) return;
+    const x = px(index), y = py(points[index].y);
+    const text = svg('text', { class: 'chart-tip-text', 'text-anchor': 'middle' }, pointLabel(index));
+    overlay.append(text);
+    const width = Math.min(W - 4, text.getComputedTextLength() + 18);
+    const left = Math.max(2, Math.min(x - width / 2, W - 2 - width));
+    const top = y < 38 ? y + 10 : y - 34;
+    text.setAttribute('x', left + width / 2);
+    text.setAttribute('y', top + 16);
+    overlay.prepend(svg('circle', { cx: x, cy: y, r: 6, class: 'chart-ring' }),
+      svg('rect', { x: left, y: top, width, height: 24, rx: 7, class: 'chart-tip' }));
+  }
+
+  el.addEventListener('click', event => {
+    const matrix = el.getScreenCTM();
+    if (!matrix) return;
+    const tap = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+    let nearest = -1;
+    let distance = 24 / Math.hypot(matrix.a, matrix.b);
+    points.forEach((point, i) => {
+      const gap = Math.hypot(px(i) - tap.x, py(point.y) - tap.y);
+      if (gap <= distance) { nearest = i; distance = gap; }
+    });
+    el.focus({ preventScroll: true });
+    select(nearest === selected ? -1 : nearest);
+  });
+  el.addEventListener('keydown', event => {
+    switch (event.key) {
+      case 'ArrowRight': select(Math.min(points.length - 1, selected + 1)); break;
+      case 'ArrowLeft': select(selected < 0 ? points.length - 1 : Math.max(0, selected - 1)); break;
+      case 'Enter': case ' ': select(selected < 0 ? 0 : -1); break;
+      case 'Escape': select(-1); break;
+      default: return;
+    }
+    event.preventDefault();
+  });
+  el.addEventListener('blur', () => select(-1));
+  return h('div', { class: 'interactive-chart' }, el, announcement);
 }
 

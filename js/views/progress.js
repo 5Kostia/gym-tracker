@@ -1,5 +1,5 @@
 // Прогресс: рекорды, графики силы, объём, динамика тела.
-import { h, choiceField, fmtNum, fmtDate, fmtVolume, todayStr, dateToStr, toast, setRevealed } from '../util.js';
+import { h, choiceField, fmtNum, fmtDate, fmtVolume, todayStr, dateToStr, toast, setRevealed, setSwitchIndex } from '../util.js';
 import { S, exerciseHistory, personalRecords, workoutVolume, measurementsOfType, measureUnit,
   ONE_REP_MAX_FORMULAS, saveOneRepMaxFormula } from '../store.js';
 import { lineChart } from '../charts.js';
@@ -56,7 +56,7 @@ export function renderProgress(root, rerender) {
     }
     const points = [...totals].sort(([a], [b]) => a.localeCompare(b)).map(([x, y]) => ({ x, y }));
     return h('div', null, monthly ? h('p', { class: 'sub period-note' }, 'Сумма за каждый месяц') : null,
-      lineChart(points, { unit: 'кг', monthly }));
+      lineChart(points, { unit: 'кг', monthly, inspectLabel: 'Тренировочный объём' }));
   })));
 
   // ---- упражнение ----
@@ -68,6 +68,7 @@ export function renderProgress(root, rerender) {
     const metrics = METRICS.map((m) => h('button', { type: 'button',
       onclick: () => { ui.metric = m.key; draw(); } }, m.label));
     const summary = h('div', { class: 'pr-grid' });
+    const metricBar = h('div', { class: 'seg sliding-switch' }, metrics);
     const graph = h('div');
     const formulaSelect = h('select', { onchange: async (e) => {
       const picker = formulaSelect.nextElementSibling;
@@ -94,23 +95,19 @@ export function renderProgress(root, rerender) {
       const maxW = Math.max(0, ...hist.map((x) => x.maxW));
       const best = hist.reduce((a, x) => (x.e1rm > a ? x.e1rm : a), 0);
       const maxReps = Math.max(0, ...hist.map((x) => x.maxReps));
-      metrics.forEach((btn, i) => {
-        const active = ui.metric === METRICS[i].key;
-        btn.classList.toggle('on', active);
-        btn.setAttribute('aria-pressed', String(active));
-      });
+      setSwitchIndex(metricBar, METRICS.findIndex(metric => metric.key === ui.metric));
       const m = METRICS.find((x) => x.key === ui.metric);
-      const pts = hist.filter((x) => x[m.key] > 0).map((x) => ({ x: x.date, y: m.key === 'maxW' || m.key === 'e1rm' ? Math.round(x[m.key] * 10) / 10 : x[m.key] }));
+      const pts = hist.filter((x) => x[m.key] > 0).map((x) => ({ x: x.date, y: m.key === 'e1rm' ? Math.round(x.e1rm * 10) / 10 : x[m.key] }));
       summary.replaceChildren(
         h('div', { class: 'pr gold' }, h('b', null, maxW ? fmtNum(maxW) : '–'), h('span', null, 'макс. вес, кг')),
         h('div', { class: 'pr' }, h('b', null, best ? fmtNum(Math.round(best * 10) / 10) : '–'), h('span', null, 'расчётный 1ПМ')),
         h('div', { class: 'pr' }, h('b', null, maxReps || '–'), h('span', null, 'макс. повторов')));
       setRevealed(formulaControls, m.key === 'e1rm');
-      graph.replaceChildren(lineChart(pts, { unit: m.unit }));
+      graph.replaceChildren(lineChart(pts, { unit: m.unit, inspectLabel: ui.ex + ', ' + m.label }));
     }
     root.append(h('h2', null, 'Сила по упражнению'),
       h('div', { class: 'card' }, choiceField('Упражнение', select),
-        summary, h('div', { class: 'seg' }, metrics), formulaControls, h('div', { style: 'height:8px' }), graph));
+        summary, metricBar, formulaControls, h('div', { style: 'height:8px' }), graph));
     draw();
   }
 
