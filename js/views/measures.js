@@ -94,7 +94,7 @@ function addTypeDialog(rerender, existing) {
       } finally { currentTarget.disabled = false; }
     } }, existing ? 'Сохранить изменения' : 'Добавить'));
   p.body.append(controls);
-  setTimeout(() => name.focus(), 80);
+  if (!matchMedia('(pointer: coarse)').matches) name.focus({ preventScroll: true });
 }
 
 function openType(t, rerender) {
@@ -122,7 +122,9 @@ function openType(t, rerender) {
       p.body.append(h('div', { class: 'empty small' }, 'Замеров пока нет'));
       return;
     }
-    p.body.append(lineChart(arr.map(m => ({ x: m.date, y: m.value })), { unit: t.unit }),
+    p.body.append(lineChart(arr.map(m => ({ x: m.date, y: m.value })), {
+      unit: t.unit, inspectLabel: t.name, measurementDates: true,
+    }),
       h('div', { class: 'card' }, [...arr].reverse().map(m =>
         h('button', { class: 'list-row', type: 'button', onclick: () => editEntry(m, t, draw) },
           h('span', null, fmtDate(m.date)), h('b', { class: 'num' }, `${fmtNum(m.value)} ${t.unit}`)))));

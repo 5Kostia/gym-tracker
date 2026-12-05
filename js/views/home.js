@@ -2,6 +2,7 @@
 import { h, todayStr, dateToStr, fmtDate, fmtVolume, setSwitchIndex, slidingContent } from '../util.js';
 import { S, workoutsOn, workoutVolume } from '../store.js';
 import { openEditor, workoutCard } from './workouts.js';
+import { monthPager } from '../month-pager.js';
 
 const ui = { y: null, m: null, sel: null, mode: 'month' };
 const monthName = (date, month = 'long') => date.toLocaleDateString('ru-RU', { month });
@@ -11,31 +12,6 @@ function monthDays(year, month) {
   const offset = (start.getDay() + 6) % 7;
   const count = new Date(year, month + 1, 0).getDate();
   return { start, offset, dates: Array.from({ length: count }, (_, i) => dateToStr(new Date(year, month, i + 1))) };
-}
-
-function enableMonthSwipes(surface, shift) {
-  let start;
-  surface.addEventListener('touchstart', event => {
-    start = ui.mode === 'month' && event.touches.length === 1 ? event.touches[0] : null;
-  }, { passive: true });
-  surface.addEventListener('touchmove', event => {
-    if (!start) return;
-    const touch = event.touches[0];
-    const dx = Math.abs(touch.clientX - start.clientX);
-    const dy = Math.abs(touch.clientY - start.clientY);
-    if (event.touches.length !== 1 || (dy > 12 && dy > dx)) start = null;
-  }, { passive: true });
-  surface.addEventListener('touchcancel', () => { start = null; });
-  surface.addEventListener('touchend', event => {
-    const origin = start;
-    start = null;
-    const end = event.changedTouches[0];
-    if (!origin || end.identifier !== origin.identifier || event.touches.length) return;
-    const dx = end.clientX - origin.clientX;
-    if (Math.abs(dx) < 44 || Math.abs(dx) < 1.5 * Math.abs(end.clientY - origin.clientY)) return;
-    event.preventDefault();
-    shift(dx < 0 ? 1 : -1);
-  }, { passive: false });
 }
 
 function calendar(today, updateSelectedDay, swipeArea) {
@@ -50,17 +26,30 @@ function calendar(today, updateSelectedDay, swipeArea) {
       type: 'button', onclick: () => switchMode(mode),
     }, label)));
   const shift = n => {
-    const date = ui.mode === 'year' ? new Date(ui.y + n, ui.m, 1) : new Date(ui.y, ui.m + n, 1);
-    ui.y = date.getFullYear();
-    ui.m = date.getMonth();
+    if (ui.mode === 'month') { pager.step(n); return; }
+    ui.y += n;
     update(n);
   };
   const label = h('b', { 'aria-live': 'polite' });
-  enableMonthSwipes(swipeArea, shift);
   const prev = h('button', { class: 'icon-btn', type: 'button', onclick: () => shift(-1) }, '‹');
   const next = h('button', { class: 'icon-btn', type: 'button', onclick: () => shift(1) }, '›');
   const header = h('div', { class: 'cal-head' }, prev, label, next);
   const panel = h('div');
+  const monthView = h('div', { class: 'month-viewport' });
+  const pager = monthPager(monthView, {
+    surface: swipeArea,
+    canStep: () => true,
+    panel: direction => {
+      const { offset, dates } = monthDays(ui.y, ui.m + direction);
+      return monthGrid(offset, dates);
+    },
+    commit: direction => {
+      const date = new Date(ui.y, ui.m + direction, 1);
+      ui.y = date.getFullYear();
+      ui.m = date.getMonth();
+      label.textContent = date.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' });
+    },
+  });
   let resize;
 
   function update(direction) {
@@ -70,11 +59,12 @@ function calendar(today, updateSelectedDay, swipeArea) {
     panel.classList.remove('calendar-resizing');
     const annual = ui.mode === 'year';
     setSwitchIndex(modeBar, Number(annual));
-    const { start, offset, dates } = monthDays(ui.y, ui.m);
+    const { start } = monthDays(ui.y, ui.m);
     label.textContent = annual ? String(ui.y) : start.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' });
     prev.setAttribute('aria-label', annual ? 'Предыдущий год' : 'Предыдущий месяц');
     next.setAttribute('aria-label', annual ? 'Следующий год' : 'Следующий месяц');
-    const content = annual ? yearGrid() : monthGrid(offset, dates);
+    if (!annual) pager.reset();
+    const content = annual ? yearGrid() : monthView;
     panel.replaceChildren(slidingContent(content, direction));
     if (animate) {
       const nextHeight = panel.getBoundingClientRect().height;
@@ -128,7 +118,8 @@ function calendar(today, updateSelectedDay, swipeArea) {
           ui.sel = date;
           updateSelectedDay();
         },
-      }, i + 1)));
+      }, i + 1)),
+      Array.from({ length: 42 - offset - dates.length }, () => h('span', { class: 'calendar-gap', 'aria-hidden': 'true' })));
   }
 
   update();
@@ -177,3 +168,4 @@ export function renderHome(root, rerender) {
     }
   }
 }
+

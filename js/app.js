@@ -1,5 +1,5 @@
 // Точка входа: вкладки, перерисовка, регистрация офлайн-режима.
-import { h, svg } from './util.js';
+import { h, svg, trackVisualViewport } from './util.js';
 import { loadAll } from './store.js';
 import { loadTheme } from './theme.js';
 import { renderHome } from './views/home.js';
@@ -100,23 +100,7 @@ if (navigator.maxTouchPoints || matchMedia('(any-pointer: coarse)').matches) {
       if (event.touches.length > 1 && event.cancelable) event.preventDefault();
     }, { passive: false });
   }
-  const viewport = window.visualViewport;
-  if (viewport) {
-    let previousHeight = viewport.height;
-    const updateViewport = () => {
-      const root = document.documentElement;
-      root.style.setProperty('--visible-height', `${viewport.height}px`);
-      root.style.setProperty('--visible-top', `${viewport.offsetTop}px`);
-      const field = document.activeElement;
-      if (viewport.height < previousHeight && field?.matches('.sheet-body input, .sheet-body textarea')) {
-        field.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      }
-      previousHeight = viewport.height;
-    };
-    updateViewport();
-    viewport.addEventListener('resize', updateViewport);
-    viewport.addEventListener('scroll', updateViewport);
-  }
+  trackVisualViewport(document.documentElement);
 }
 
 loadTheme();

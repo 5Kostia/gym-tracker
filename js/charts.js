@@ -1,10 +1,11 @@
 // Простой линейный график на SVG, без внешних библиотек.
-import { svg, h, fmtNum, fmtShort } from './util.js';
+import { svg, h, fmtNum, fmtShort, fmtDate } from './util.js';
 
 // points: [{ x: 'YYYY-MM-DD', y: число }] по возрастанию даты
-export function lineChart(points, { unit = '', height = 190, monthly = false, inspectLabel = '' } = {}) {
+export function lineChart(points, { unit = '', height = 190, monthly = false, inspectLabel = '', measurementDates = false } = {}) {
   if (!points.length) return h('div', { class: 'empty small' }, 'Пока нет данных для графика');
-  const W = 340, H = height, L = 38, R = 12, T = 14, B = 26;
+  let W = 340;
+  const H = height, L = 38, R = measurementDates ? 24 : 12, T = 14, B = 26;
   const ys = points.map((p) => p.y);
   let min = Math.min(...ys), max = Math.max(...ys);
   if (min === max) { min -= 1; max += 1; }
@@ -16,7 +17,18 @@ export function lineChart(points, { unit = '', height = 190, monthly = false, in
     : fmtShort;
   const times = points.map((p) => Date.parse(p.x));
   const t0 = times[0], t1 = times[times.length - 1];
-  const px = (i) => (t1 === t0 ? (L + W - R) / 2 : L + ((times[i] - t0) / (t1 - t0)) * (W - L - R));
+  const positions = [0];
+  if (measurementDates && t1 > t0) {
+    for (let i = 1; i < times.length; i++) {
+      const gap = times[i] - times[i - 1];
+      positions.push(positions[i - 1] + (gap ? Math.max(50, gap / (t1 - t0) * (340 - L - R)) : 0));
+    }
+    W = Math.max(W, L + positions.at(-1) + R);
+  }
+  const px = i => {
+    if (t0 === t1) return (L + W - R) / 2;
+    return L + (measurementDates ? positions[i] : (times[i] - t0) / (t1 - t0) * (W - L - R));
+  };
   const py = (v) => T + (1 - (v - min) / (max - min)) * (H - T - B);
 
   const el = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': 'График' });
@@ -27,8 +39,16 @@ export function lineChart(points, { unit = '', height = 190, monthly = false, in
     el.append(svg('line', { x1: L, x2: W - R, y1: y, y2: y, class: 'grid' }));
     el.append(svg('text', { x: L - 6, y: y + 4, class: 'lbl', 'text-anchor': 'end' }, fmtNum(Math.round(v * 10) / 10)));
   }
-  el.append(svg('text', { x: L, y: H - 6, class: 'lbl', 'text-anchor': 'start' }, dateLabel(points[0].x)));
-  if (points.length > 1) el.append(svg('text', { x: W - R, y: H - 6, class: 'lbl', 'text-anchor': 'end' }, dateLabel(points[points.length - 1].x)));
+  if (measurementDates) {
+    if (W > 341) el.style.minWidth = Math.ceil(W) + 'px';
+    points.forEach((point, i) => {
+      if (i && point.x === points[i - 1].x) return;
+      el.append(svg('text', { x: px(i), y: H - 6, class: 'lbl date-tick', 'text-anchor': 'middle' }, dateLabel(point.x)));
+    });
+  } else {
+    el.append(svg('text', { x: L, y: H - 6, class: 'lbl', 'text-anchor': 'start' }, dateLabel(points[0].x)));
+    if (points.length > 1) el.append(svg('text', { x: W - R, y: H - 6, class: 'lbl', 'text-anchor': 'end' }, dateLabel(points[points.length - 1].x)));
+  }
 
   const d = points.map((p, i) => `${i ? 'L' : 'M'}${px(i).toFixed(1)} ${py(p.y).toFixed(1)}`).join(' ');
   if (points.length > 1) {
@@ -36,7 +56,7 @@ export function lineChart(points, { unit = '', height = 190, monthly = false, in
     el.append(svg('path', { d: area, class: 'area' }));
     el.append(svg('path', { d, class: 'line' }));
   }
-  const pointLabel = i => `${dateLabel(points[i].x)} · ${fmtNum(points[i].y)} ${unit}`.trim();
+  const pointLabel = i => `${measurementDates ? fmtDate(points[i].x) : dateLabel(points[i].x)} · ${fmtNum(points[i].y)} ${unit}`.trim();
   points.forEach((p, i) => {
     el.append(svg('circle', { cx: px(i).toFixed(1), cy: py(p.y).toFixed(1), r: i === points.length - 1 ? 4.5 : 3, class: i === points.length - 1 ? 'dot last' : 'dot' },
       svg('title', null, pointLabel(i))));
@@ -60,7 +80,11 @@ export function lineChart(points, { unit = '', height = 190, monthly = false, in
     const text = svg('text', { class: 'chart-tip-text', 'text-anchor': 'middle' }, pointLabel(index));
     overlay.append(text);
     const width = Math.min(W - 4, text.getComputedTextLength() + 18);
-    const left = Math.max(2, Math.min(x - width / 2, W - 2 - width));
+    const scroller = measurementDates ? el.parentElement : null;
+    const scale = el.getBoundingClientRect().width / W;
+    const start = scroller ? scroller.scrollLeft / scale : 0;
+    const end = scroller ? start + scroller.clientWidth / scale : W;
+    const left = Math.max(start + 2, Math.min(x - width / 2, end - 2 - width));
     const top = y < 38 ? y + 10 : y - 34;
     text.setAttribute('x', left + width / 2);
     text.setAttribute('y', top + 16);
@@ -92,6 +116,8 @@ export function lineChart(points, { unit = '', height = 190, monthly = false, in
     event.preventDefault();
   });
   el.addEventListener('blur', () => select(-1));
-  return h('div', { class: 'interactive-chart' }, el, announcement);
+  const chart = h('div', { class: 'interactive-chart' + (measurementDates ? ' measurement-chart' : '') }, el, announcement);
+  if (measurementDates) chart.addEventListener('scroll', () => select(-1), { passive: true });
+  return chart;
 }
 

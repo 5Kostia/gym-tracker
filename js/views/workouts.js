@@ -405,7 +405,7 @@ export function openEditor(params, onDone) {
         extra: h('button', { class: 'btn ghost block', type: 'button', onclick: showPicker }, 'К списку упражнений'),
       });
       p.setTitle('Своё упражнение');
-      p.body.replaceChildren(form);
+      p.replaceContent(form);
       form.querySelector(name.trim() ? '.choice-toggle' : 'input').focus({ preventScroll: true });
     }
 
@@ -426,7 +426,7 @@ export function openEditor(params, onDone) {
     }
     function showPicker() {
       p.setTitle('Упражнение');
-      p.body.replaceChildren(search, list);
+      p.replaceContent(search, list);
       draw();
       if (!matchMedia('(pointer: coarse)').matches) search.focus({ preventScroll: true });
     }

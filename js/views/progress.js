@@ -57,7 +57,7 @@ export function renderProgress(root, rerender) {
     const points = [...totals].sort(([a], [b]) => a.localeCompare(b)).map(([x, y]) => ({ x, y }));
     return h('div', null, monthly ? h('p', { class: 'sub period-note' }, 'Сумма за каждый месяц') : null,
       lineChart(points, { unit: 'кг', monthly, inspectLabel: 'Тренировочный объём' }));
-  })));
+  }, { swipe: true })));
 
   // ---- упражнение ----
   const names = [...new Set(S.workouts.flatMap((w) => w.exercises.filter((e) => e.sets.length).map((e) => e.name)))].sort((a, b) => a.localeCompare(b, 'ru'));
